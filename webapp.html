@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Downhill - Ski Game</title>
+    <style>
+        :root {
+            color-scheme: light;
+            font-family: "Segoe UI", Arial, sans-serif;
+            color: #17364b;
+            background: #d9f0f3;
+        }
+
+        * {
+            box-sizing: border-box;
+        }
+
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+        }
+
+        body {
+            position: relative;
+            background: #d9f0f3;
+            user-select: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+
+        .hud {
+            position: absolute;
+            z-index: 1;
+            top: 18px;
+            left: 18px;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            pointer-events: none;
+        }
+
+        .badge {
+            padding: 10px 15px;
+            border: 1px solid rgba(255, 255, 255, 0.78);
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.82);
+            box-shadow: 0 5px 18px rgba(32, 82, 105, 0.12);
+            font-size: 0.92rem;
+            font-weight: 750;
+        }
+
+        .help {
+            position: absolute;
+            z-index: 1;
+            right: 18px;
+            bottom: 18px;
+            padding: 10px 14px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.76);
+            color: #31576a;
+            font-size: 0.85rem;
+            pointer-events: none;
+        }
+
+        .overlay {
+            position: absolute;
+            z-index: 2;
+            inset: 0;
+            display: grid;
+            place-items: center;
+            padding: 24px;
+            background: rgba(19, 51, 69, 0.22);
+        }
+
+        .overlay[hidden] {
+            display: none;
+        }
+
+        .panel {
+            width: min(440px, 100%);
+            padding: 32px;
+            border: 1px solid rgba(255, 255, 255, 0.9);
+            border-radius: 24px;
+            background: rgba(255, 255, 255, 0.94);
+            box-shadow: 0 20px 60px rgba(22, 59, 78, 0.22);
+            text-align: center;
+        }
+
+        .panel h1 {
+            margin: 0 0 10px;
+            color: #17364b;
+            font-size: clamp(2.2rem, 8vw, 3.5rem);
+            letter-spacing: -0.06em;
+        }
+
+        .panel p {
+            margin: 0 0 22px;
+            color: #4a6878;
+            line-height: 1.55;
+        }
+
+        .panel button {
+            border: 0;
+            border-radius: 999px;
+            padding: 13px 24px;
+            background: #087f8c;
+            color: #fff;
+            font: inherit;
+            font-weight: 750;
+            cursor: pointer;
+            box-shadow: 0 6px 16px rgba(8, 127, 140, 0.24);
+        }
+
+        .panel button:hover {
+            background: #066a76;
+        }
+
+        .panel button:focus-visible {
+            outline: 3px solid #f1a94e;
+            outline-offset: 3px;
+        }
+
+        @media (max-width: 600px) {
+            .hud {
+                top: 12px;
+                left: 12px;
+            }
+
+            .help {
+                right: 12px;
+                bottom: 12px;
+                max-width: calc(100% - 24px);
+                font-size: 0.78rem;
+            }
+
+            .panel {
+                padding: 28px 22px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <canvas id="game" aria-label="Ski game. Drag to steer and avoid the trees and rocks."></canvas>
+    <div class="hud">
+        <div class="badge" id="score" aria-live="polite">Distance: 0 m · Best: 0 m</div>
+    </div>
+    <div class="help">Drag to steer · Arrow keys also work</div>
+    <div class="overlay" id="overlay">
+        <div class="panel">
+            <h1 id="panel-title">Downhill</h1>
+            <p id="panel-message">Steer through the trees and rocks. Leave a fresh track and see how far you can ski.</p>
+            <button id="start-button" type="button">Start skiing</button>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            var canvas = document.getElementById("game");
+            var context = canvas.getContext("2d");
+            var scoreLabel = document.getElementById("score");
+            var overlay = document.getElementById("overlay");
+            var panelTitle = document.getElementById("panel-title");
+            var panelMessage = document.getElementById("panel-message");
+            var startButton = document.getElementById("start-button");
+            var width = 0;
+            var height = 0;
+            var pixelRatio = 1;
+            var playerX = 0;
+            var targetX = 0;
+            var playerY = 0;
+            var distance = 0;
+            var bestDistance = loadBestDistance();
+            var spawnTimer = 0;
+            var running = false;
+            var dragging = false;
+            var lastFrame = 0;
+            var obstacles = [];
+            var trail = [];
+            var powder = [];
+
+            function resize() {
+                pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+                width = window.innerWidth;
+                height = window.innerHeight;
+                canvas.width = Math.round(width * pixelRatio);
+                canvas.height = Math.round(height * pixelRatio);
+                context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
+                playerY = height * 0.73;
+                if (!playerX) {
+                    playerX = width / 2;
+                    targetX = playerX;
+                } else {
+                    playerX = Math.min(width - 22, Math.max(22, playerX));
+                    targetX = Math.min(width - 22, Math.max(22, targetX));
+                }
+                draw();
+            }
+
+            function randomBetween(min, max) {
+                return min + Math.random() * (max - min);
+            }
+
+            function loadBestDistance() {
+                try {
+                    var savedDistance = Number(window.localStorage.getItem("downhill-best-distance"));
+                    return Number.isFinite(savedDistance) && savedDistance > 0 ? Math.floor(savedDistance) : 0;
+                } catch (error) {
+                    console.warn("Could not read the saved ski-game high score.", error);
+                    return 0;
+                }
+            }
+
+            function saveBestDistance() {
+                try {
+                    window.localStorage.setItem("downhill-best-distance", String(bestDistance));
+                } catch (error) {
+                    console.warn("Could not save the ski-game high score.", error);
+                }
+            }
+
+            function updateScoreLabel() {
+                scoreLabel.textContent = "Distance: " + Math.floor(distance) + " m · Best: " + bestDistance + " m";
+            }
+
+            function startGame() {
+                distance = 0;
+                spawnTimer = 0;
+                obstacles = [];
+                trail = [];
+                powder = [];
+                playerX = width / 2;
+                targetX = playerX;
+                running = true;
+                dragging = false;
+                updateScoreLabel();
+                panelTitle.textContent = "Downhill";
+                panelMessage.textContent = "Steer through the trees and rocks. Your best distance is " + bestDistance + " meters.";
+                startButton.textContent = "Start skiing";
+                overlay.hidden = true;
+                lastFrame = performance.now();
+                requestAnimationFrame(gameLoop);
+            }
+
+            function endGame() {
+                running = false;
+                dragging = false;
+                var finalDistance = Math.floor(distance);
+                var newRecord = finalDistance > bestDistance;
+                if (newRecord) {
+                    bestDistance = finalDistance;
+                    saveBestDistance();
+                }
+                updateScoreLabel();
+                panelTitle.textContent = newRecord ? "New record!" : "Nice run!";
+                panelMessage.textContent = "You skied " + finalDistance + " meters. Personal best: " + bestDistance + " meters.";
+                startButton.textContent = "Ski again";
+                overlay.hidden = false;
+            }
+
+            function gameLoop(now) {
+                if (!running) {
+                    return;
+                }
+                var delta = Math.min((now - lastFrame) / 1000, 0.04);
+                lastFrame = now;
+                update(delta);
+                draw();
+                if (running) {
+                    requestAnimationFrame(gameLoop);
+                }
+            }
+
+            function update(delta) {
+                var speed = 230 + Math.min(distance * 0.13, 115);
+                distance += speed * delta * 0.12;
+                updateScoreLabel();
+
+                playerX += (targetX - playerX) * Math.min(1, delta * 10);
+                playerX = Math.min(width - 22, Math.max(22, playerX));
+
+                for (var i = 0; i < trail.length; i++) {
+                    trail[i].age += delta;
+                }
+                trail.push({ x: playerX, age: 0 });
+                while (trail.length && trail[0].age > 2.5) {
+                    trail.shift();
+                }
+
+                spawnTimer += delta;
+                var spawnInterval = Math.max(0.52, 0.95 - distance / 1400);
+                if (spawnTimer >= spawnInterval) {
+                    spawnTimer -= spawnInterval;
+                    var margin = Math.min(38, width * 0.12);
+                    obstacles.push({
+                        x: randomBetween(margin, Math.max(margin + 1, width - margin)),
+                        y: -45,
+                        size: randomBetween(15, 23),
+                        type: Math.random() < 0.57 ? "tree" : "rock"
+                    });
+                }
+
+                for (var j = obstacles.length - 1; j >= 0; j--) {
+                    var obstacle = obstacles[j];
+                    obstacle.y += speed * delta;
+                    if (obstacle.y > height + 50) {
+                        obstacles.splice(j, 1);
+                        continue;
+                    }
+                    var dx = playerX - obstacle.x;
+                    var dy = playerY - obstacle.y;
+                    if (Math.sqrt(dx * dx + dy * dy) < obstacle.size + 13) {
+                        endGame();
+                        break;
+                    }
+                }
+
+                if (Math.random() < delta * 26) {
+                    powder.push({
+                        x: playerX + randomBetween(-10, 10),
+                        y: playerY - 9,
+                        vx: randomBetween(-65, 65),
+                        vy: randomBetween(-125, -65),
+                        life: randomBetween(0.35, 0.75),
+                        age: 0,
+                        radius: randomBetween(1.5, 4)
+                    });
+                }
+
+                for (var k = powder.length - 1; k >= 0; k--) {
+                    var flake = powder[k];
+                    flake.age += delta;
+                    flake.x += flake.vx * delta;
+                    flake.y += flake.vy * delta;
+                    if (flake.age >= flake.life) {
+                        powder.splice(k, 1);
+                    }
+                }
+            }
+
+            function drawBackground() {
+                var sky = context.createLinearGradient(0, 0, 0, height);
+                sky.addColorStop(0, "#c8eaf0");
+                sky.addColorStop(0.42, "#e5f4f4");
+                sky.addColorStop(1, "#f7fbf9");
+                context.fillStyle = sky;
+                context.fillRect(0, 0, width, height);
+
+                context.fillStyle = "#b8dce5";
+                context.beginPath();
+                context.moveTo(0, height * 0.38);
+                context.lineTo(width * 0.17, height * 0.16);
+                context.lineTo(width * 0.29, height * 0.33);
+                context.lineTo(width * 0.49, height * 0.09);
+                context.lineTo(width * 0.68, height * 0.34);
+                context.lineTo(width * 0.82, height * 0.18);
+                context.lineTo(width, height * 0.37);
+                context.lineTo(width, height);
+                context.lineTo(0, height);
+                context.closePath();
+                context.fill();
+
+                context.fillStyle = "#eef8f7";
+                context.beginPath();
+                context.moveTo(0, height * 0.43);
+                context.lineTo(width * 0.17, height * 0.16);
+                context.lineTo(width * 0.23, height * 0.27);
+                context.lineTo(width * 0.29, height * 0.33);
+                context.lineTo(width * 0.49, height * 0.09);
+                context.lineTo(width * 0.6, height * 0.26);
+                context.lineTo(width * 0.68, height * 0.34);
+                context.lineTo(width * 0.82, height * 0.18);
+                context.lineTo(width, height * 0.4);
+                context.lineTo(width, height);
+                context.lineTo(0, height);
+                context.closePath();
+                context.fill();
+
+                var stripeOffset = (distance * 6) % 115;
+                context.lineWidth = 2;
+                context.strokeStyle = "rgba(102, 160, 176, 0.12)";
+                for (var y = -115 + stripeOffset; y < height + 115; y += 115) {
+                    context.beginPath();
+                    context.moveTo(0, y + height * 0.28);
+                    context.bezierCurveTo(width * 0.32, y + height * 0.23, width * 0.64, y + height * 0.33, width, y + height * 0.25);
+                    context.stroke();
+                }
+
+                var treeOffset = (distance * 8) % 125;
+                for (var ty = -125 + treeOffset; ty < height + 100; ty += 125) {
+                    drawPine(24, ty, 25, 0.28);
+                    drawPine(width - 24, ty + 48, 28, 0.28);
+                    if (width > 650) {
+                        drawPine(62, ty + 58, 18, 0.18);
+                        drawPine(width - 62, ty + 8, 20, 0.18);
+                    }
+                }
+            }
+
+            function drawPine(x, y, size, alpha) {
+                context.save();
+                context.globalAlpha = alpha;
+                context.fillStyle = "#537f7c";
+                context.fillRect(x - size * 0.07, y + size * 0.35, size * 0.14, size * 0.42);
+                context.beginPath();
+                context.moveTo(x, y - size * 0.5);
+                context.lineTo(x - size * 0.48, y + size * 0.1);
+                context.lineTo(x + size * 0.48, y + size * 0.1);
+                context.closePath();
+                context.fill();
+                context.beginPath();
+                context.moveTo(x, y - size * 0.16);
+                context.lineTo(x - size * 0.58, y + size * 0.48);
+                context.lineTo(x + size * 0.58, y + size * 0.48);
+                context.closePath();
+                context.fill();
+                context.restore();
+            }
+
+            function drawObstacle(obstacle) {
+                context.save();
+                context.translate(obstacle.x, obstacle.y);
+                if (obstacle.type === "tree") {
+                    var size = obstacle.size;
+                    context.fillStyle = "rgba(43, 74, 81, 0.14)";
+                    context.beginPath();
+                    context.ellipse(3, size * 0.65, size * 0.9, size * 0.32, 0, 0, Math.PI * 2);
+                    context.fill();
+                    context.fillStyle = "#795c42";
+                    context.fillRect(-size * 0.12, size * 0.25, size * 0.24, size * 0.8);
+                    context.fillStyle = "#285f58";
+                    for (var layer = 0; layer < 3; layer++) {
+                        var top = -size * 0.75 + layer * size * 0.48;
+                        context.beginPath();
+                        context.moveTo(0, top);
+                        context.lineTo(-size * (0.62 + layer * 0.12), top + size * 0.82);
+                        context.lineTo(size * (0.62 + layer * 0.12), top + size * 0.82);
+                        context.closePath();
+                        context.fill();
+                    }
+                    context.fillStyle = "rgba(239, 250, 247, 0.9)";
+                    context.beginPath();
+                    context.moveTo(0, -size * 0.75);
+                    context.lineTo(-size * 0.2, -size * 0.2);
+                    context.lineTo(size * 0.16, -size * 0.14);
+                    context.closePath();
+                    context.fill();
+                } else {
+                    context.fillStyle = "rgba(43, 74, 81, 0.16)";
+                    context.beginPath();
+                    context.ellipse(2, 7, obstacle.size * 1.1, obstacle.size * 0.7, 0, 0, Math.PI * 2);
+                    context.fill();
+                    context.fillStyle = "#788b91";
+                    context.beginPath();
+                    context.moveTo(-obstacle.size, 5);
+                    context.lineTo(-obstacle.size * 0.62, -obstacle.size * 0.55);
+                    context.lineTo(obstacle.size * 0.16, -obstacle.size * 0.88);
+                    context.lineTo(obstacle.size, -obstacle.size * 0.05);
+                    context.lineTo(obstacle.size * 0.68, obstacle.size * 0.55);
+                    context.lineTo(-obstacle.size * 0.72, obstacle.size * 0.5);
+                    context.closePath();
+                    context.fill();
+                    context.fillStyle = "rgba(255, 255, 255, 0.42)";
+                    context.beginPath();
+                    context.moveTo(-obstacle.size * 0.62, -obstacle.size * 0.55);
+                    context.lineTo(obstacle.size * 0.16, -obstacle.size * 0.88);
+                    context.lineTo(0, -obstacle.size * 0.05);
+                    context.closePath();
+                    context.fill();
+                }
+                context.restore();
+            }
+
+            function drawTrail() {
+                if (trail.length < 2) {
+                    return;
+                }
+                context.lineCap = "round";
+                context.lineJoin = "round";
+                for (var ski = -1; ski <= 1; ski += 2) {
+                    context.beginPath();
+                    for (var i = 0; i < trail.length; i++) {
+                        var point = trail[i];
+                        var y = playerY + 12 + point.age * 175;
+                        var x = point.x + ski * 5;
+                        if (i === 0) {
+                            context.moveTo(x, y);
+                        } else {
+                            context.lineTo(x, y);
+                        }
+                    }
+                    context.strokeStyle = "rgba(91, 157, 177, 0.38)";
+                    context.lineWidth = 5;
+                    context.stroke();
+                    context.strokeStyle = "rgba(255, 255, 255, 0.96)";
+                    context.lineWidth = 2.5;
+                    context.stroke();
+                }
+            }
+
+            function drawPowder() {
+                for (var i = 0; i < powder.length; i++) {
+                    var flake = powder[i];
+                    context.globalAlpha = 1 - flake.age / flake.life;
+                    context.fillStyle = "#fff";
+                    context.beginPath();
+                    context.arc(flake.x, flake.y, flake.radius, 0, Math.PI * 2);
+                    context.fill();
+                }
+                context.globalAlpha = 1;
+            }
+
+            function drawSkier() {
+                var lean = Math.max(-0.45, Math.min(0.45, (targetX - playerX) / 100));
+                context.save();
+                context.translate(playerX, playerY);
+                context.rotate(lean);
+                context.lineCap = "round";
+
+                context.strokeStyle = "#31556a";
+                context.lineWidth = 4;
+                context.beginPath();
+                context.moveTo(-7, 7);
+                context.lineTo(-12, 31);
+                context.moveTo(7, 7);
+                context.lineTo(12, 31);
+                context.stroke();
+
+                context.strokeStyle = "#f8ffff";
+                context.lineWidth = 5;
+                context.beginPath();
+                context.moveTo(-13, 24);
+                context.lineTo(-17, 38);
+                context.moveTo(13, 24);
+                context.lineTo(17, 38);
+                context.stroke();
+                context.strokeStyle = "#4d91a2";
+                context.lineWidth = 1.5;
+                context.beginPath();
+                context.moveTo(-13, 24);
+                context.lineTo(-17, 38);
+                context.moveTo(13, 24);
+                context.lineTo(17, 38);
+                context.stroke();
+
+                context.strokeStyle = "#26475c";
+                context.lineWidth = 3;
+                context.beginPath();
+                context.moveTo(-8, -4);
+                context.lineTo(-17, 16);
+                context.moveTo(8, -4);
+                context.lineTo(17, 16);
+                context.stroke();
+
+                context.fillStyle = "#087f8c";
+                context.beginPath();
+                context.ellipse(0, 1, 9, 14, 0, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#f1b18a";
+                context.beginPath();
+                context.arc(0, -17, 7, 0, Math.PI * 2);
+                context.fill();
+                context.fillStyle = "#e45d4e";
+                context.beginPath();
+                context.arc(0, -19, 7.5, Math.PI, Math.PI * 2);
+                context.lineTo(7, -15);
+                context.lineTo(-7, -15);
+                context.closePath();
+                context.fill();
+                context.restore();
+            }
+
+            function draw() {
+                if (!context || !width || !height) {
+                    return;
+                }
+                drawBackground();
+                for (var i = 0; i < obstacles.length; i++) {
+                    drawObstacle(obstacles[i]);
+                }
+                drawTrail();
+                drawPowder();
+                drawSkier();
+            }
+
+            canvas.addEventListener("pointerdown", function (event) {
+                if (!running) {
+                    return;
+                }
+                dragging = true;
+                targetX = event.clientX;
+                canvas.setPointerCapture(event.pointerId);
+            });
+
+            canvas.addEventListener("pointermove", function (event) {
+                if (running && dragging) {
+                    targetX = Math.min(width - 22, Math.max(22, event.clientX));
+                }
+            });
+
+            canvas.addEventListener("pointerup", function () {
+                dragging = false;
+            });
+
+            canvas.addEventListener("pointercancel", function () {
+                dragging = false;
+            });
+
+            window.addEventListener("keydown", function (event) {
+                if (!running) {
+                    return;
+                }
+                if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+                    event.preventDefault();
+                    targetX += event.key === "ArrowLeft" ? -55 : 55;
+                    targetX = Math.min(width - 22, Math.max(22, targetX));
+                }
+            });
+
+            startButton.addEventListener("click", startGame);
+            window.addEventListener("resize", resize);
+            updateScoreLabel();
+            panelMessage.textContent = "Steer through the trees and rocks. Your best distance is " + bestDistance + " meters.";
+            resize();
+        }());
+    </script>
+</body>
+</html>

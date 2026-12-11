@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 620" role="img" aria-labelledby="title desc">
+  <title id="title">A skier on a mountain</title>
+  <desc id="desc">A colorful illustration of a skier carving across a snowy mountain below distant peaks.</desc>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9bd8e3"/><stop offset="1" stop-color="#edf8f6"/></linearGradient>
+    <linearGradient id="slope" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#c5e5e8"/></linearGradient>
+  </defs>
+  <rect width="900" height="620" rx="34" fill="url(#sky)"/>
+  <circle cx="735" cy="112" r="48" fill="#fff3cb" opacity=".9"/>
+  <path d="M0 310 176 106l109 128L435 70l167 204L730 128l170 182v310H0Z" fill="#90bdc8"/>
+  <path d="m176 106 55 65-46-16-31 33-35 3Zm259-36 65 80-53-20-37 37-41-9Zm295 58 57 67-47-15-34 30-32-8Z" fill="#fff" opacity=".94"/>
+  <path d="M0 360c150-60 254 25 405 0s283-80 495-25v285H0Z" fill="url(#slope)"/>
+  <path d="M75 570c148-93 301-114 467-151 103-23 196-44 294-84" fill="none" stroke="#a7d3dc" stroke-width="12" stroke-linecap="round" opacity=".7"/>
+  <path d="M100 601c150-93 295-115 458-151 100-22 190-43 284-82" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".9"/>
+  <g transform="translate(495 370) rotate(22)">
+    <path d="M-35 92 42 114M-28 104 48 126" fill="none" stroke="#31556a" stroke-width="7" stroke-linecap="round"/>
+    <path d="m-12 43-20 38m25-35 28 32" fill="none" stroke="#24495d" stroke-width="11" stroke-linecap="round"/>
+    <path d="m-6 48 35-21m-42 13-28-24" fill="none" stroke="#24495d" stroke-width="6" stroke-linecap="round"/>
+    <path d="m-16 33 34 12-13 41-35-11Z" fill="#087f8c"/>
+    <circle cx="5" cy="4" r="14" fill="#f0b38e"/>
+    <path d="M-10 1a15 15 0 0 1 30 0v5H-10Z" fill="#e45d4e"/>
+    <path d="m-39 23-17 30m-5-34 18 34" fill="none" stroke="#405e70" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <g fill="#fff" opacity=".75"><circle cx="136" cy="264" r="5"/><circle cx="178" cy="291" r="3"/><circle cx="789" cy="337" r="5"/><circle cx="755" cy="380" r="3"/><circle cx="356" cy="302" r="4"/></g>
+</svg>
